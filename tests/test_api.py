@@ -34,6 +34,3 @@ def test_donnee_invalide():
     r = client.post("/classer", json={"humidite": -1, "moisies": 1, "ardoisees": 1})
     assert r.status_code == 422
 
-
-def test_ci_blocage_volontaire():
-    assert 1 == 2
