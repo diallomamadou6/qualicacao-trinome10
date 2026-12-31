@@ -24,7 +24,7 @@ class Lot(BaseModel):
 def classer(lot: Lot) -> str:
     if lot.humidite > 8:
         return "hors_norme"
-    if lot.moisies < 3 and lot.ardoisees < 3:
+    if lot.moisies <= 3 and lot.ardoisees <= 3:
         return "grade_1"
     if lot.moisies <= 4 and lot.ardoisees <= 8:
         return "grade_2"

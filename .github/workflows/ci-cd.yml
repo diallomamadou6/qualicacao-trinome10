@@ -1,46 +1,67 @@
 name: ci-cd
+
 on:
   push:
     branches: [main]
   pull_request:
     branches: [main]
 
-permissions: write-all
+permissions:
+  contents: read
 
 jobs:
   qualite:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
+
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
+
       - run: pip install -r requirements.txt -r requirements-dev.txt
+
       - run: ruff check .
-      - run: python -m pytest -q || true
+
+      - run: python -m pytest -q
 
   image:
+    needs: qualite
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+
     steps:
       - uses: actions/checkout@v6
-      - uses: docker/login-action@v3
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Construire l'image localement
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          load: true
+          push: false
+          tags: qualicacao:ci
+
+      - name: Analyser les vulnérabilités
+        uses: aquasecurity/trivy-action@v0.35.0
+        with:
+          image-ref: qualicacao:ci
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: "1"
+
+      - name: Connexion à GHCR
+        uses: docker/login-action@v3
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - id: meta
-        uses: docker/metadata-action@v5
-        with:
-          images: ghcr.io/${{ github.repository }}
-          tags: type=raw,value=latest
-      - uses: docker/build-push-action@v6
-        with:
-          context: .
-          push: true
-          tags: ${{ steps.meta.outputs.tags }}
-      - uses: aquasecurity/trivy-action@v0.35.0
-        with:
-          image-ref: ${{ steps.meta.outputs.tags }}
-          severity: CRITICAL,HIGH
-          ignore-unfixed: true
-          exit-code: "0"
+
+      - name: Publier l'image
+        run: |
+          docker tag qualicacao:ci ghcr.io/${{ github.repository }}:latest
+          docker push ghcr.io/${{ github.repository }}:latest
